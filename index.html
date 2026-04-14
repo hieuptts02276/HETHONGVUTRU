@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vũ Trụ Tracker Fluent 2</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/three"></script>
+  <script src="https://unpkg.com/globe.gl"></script>
+  <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #060b1a;
+      --surface: rgba(24, 34, 64, 0.55);
+      --surface-2: rgba(255, 255, 255, 0.08);
+      --text: #eaf2ff;
+      --muted: #9db2d1;
+      --accent: #48b6ff;
+      --accent-2: #9f7bff;
+      --success: #39d98a;
+      --danger: #ff7d7d;
+      --radius: 26px;
+      --shadow: 0 20px 50px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: var(--text);
+      background: radial-gradient(1200px circle at 10% 0%, #12274f 0%, transparent 60%),
+                  radial-gradient(1000px circle at 90% 90%, #3f226e 0%, transparent 60%),
+                  var(--bg);
+      min-height: 100vh;
+    }
+    .app-shell {
+      max-width: 1600px;
+      margin: 24px auto;
+      padding: 20px;
+      border-radius: 36px;
+      background: linear-gradient(140deg, rgba(255,255,255,.09), rgba(255,255,255,.02));
+      border: 1px solid rgba(255,255,255,.15);
+      backdrop-filter: blur(18px);
+      box-shadow: var(--shadow);
+      position: relative;
+      overflow: hidden;
+      animation: intro .7s ease;
+    }
+    .app-shell::before {
+      content: "";
+      position: absolute;
+      inset: -40%;
+      background: conic-gradient(from 100deg, transparent, rgba(120,220,255,.2), transparent, rgba(180,130,255,.2), transparent);
+      animation: spin 14s linear infinite;
+      pointer-events: none;
+    }
+    .content { position: relative; z-index: 2; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes intro { from { transform: translateY(18px) scale(.98); opacity: 0; } }
+    h1 { margin: 0; font-size: 30px; }
+    .sub { color: var(--muted); margin-top: 6px; }
+    .top-bar { display: flex; justify-content: space-between; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+    .grid { display: grid; gap: 14px; }
+    .grid.main { grid-template-columns: 360px 1fr 380px; align-items: start; }
+    .panel {
+      background: var(--surface);
+      border-radius: var(--radius);
+      border: 1px solid rgba(255,255,255,.14);
+      overflow: hidden;
+      transition: .25s transform, .25s box-shadow, .25s background;
+      position: relative;
+    }
+    .panel:hover { transform: translateY(-2px); box-shadow: 0 16px 30px rgba(0,0,0,.24); }
+    .panel:active { transform: scale(.995); }
+    .panel .head { padding: 14px 16px; font-weight: 700; border-bottom: 1px solid rgba(255,255,255,.12); }
+    .panel .body { padding: 14px 16px; }
+    .chip, button, input, select, textarea {
+      border-radius: 14px;
+      border: 1px solid rgba(255,255,255,.16);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 10px 12px;
+      font-family: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; transition: .2s; }
+    button:hover { box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); background: rgba(255,255,255,.16); }
+    .btn-primary { background: linear-gradient(140deg, var(--accent), var(--accent-2)); border: none; }
+    .list { max-height: 360px; overflow: auto; display: grid; gap: 8px; }
+    .sat-item { padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.04); cursor: pointer; }
+    .sat-item:hover { background: rgba(72,182,255,.2); }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .kpi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .kpi > div { background: rgba(255,255,255,.06); padding: 10px; border-radius: 12px; }
+    #globeViz { height: 460px; border-radius: 18px; overflow: hidden; background: #020611; }
+    .muted { color: var(--muted); font-size: 13px; }
+    canvas.sim { width: 100%; height: 220px; background: #020815; border-radius: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid rgba(255,255,255,.12); padding: 8px 4px; text-align: left; }
+    .pill { border-radius: 999px; padding: 3px 9px; font-size: 12px; display: inline-block; }
+    .ok { background: rgba(57,217,138,.2); color: #95ffd0; }
+    .bad { background: rgba(255,125,125,.2); color: #ffc5c5; }
+    details { background: rgba(255,255,255,.05); border-radius: 12px; padding: 8px 10px; }
+    @media (max-width: 1260px) { .grid.main { grid-template-columns: 1fr; } #globeViz { height: 380px; } }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="content">
+    <div class="top-bar">
+      <div>
+        <h1>🛰️ Vũ Trụ Tracker — Fluent 2</h1>
+        <div class="sub">Dữ liệu thật từ CelesTrak, WhereTheISS, NASA APOD, SpaceDevs (không giả lập dữ liệu API).</div>
+      </div>
+      <div class="row">
+        <button id="btnRegister">Đăng ký</button>
+        <button id="btnLogin">Đăng nhập</button>
+        <button id="btnLogout">Đăng xuất</button>
+        <span id="userState" class="chip">Khách</span>
+      </div>
+    </div>
+
+    <div class="grid main">
+      <section class="panel">
+        <div class="head">1) Danh sách vệ tinh</div>
+        <div class="body grid">
+          <div class="row">
+            <input id="searchInput" placeholder="Tìm theo tên..." style="flex:1" />
+            <select id="typeFilter"><option value="all">Tất cả loại</option></select>
+          </div>
+          <div class="row">
+            <button id="refreshBtn" class="btn-primary">Đồng bộ API</button>
+            <span class="muted" id="satCount">0 vệ tinh</span>
+          </div>
+          <div id="satList" class="list"></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="head">2) Bản đồ 3D & theo dõi quỹ đạo</div>
+        <div class="body grid">
+          <div id="globeViz"></div>
+          <div class="kpi">
+            <div>Tốc độ: <b id="speedKpi">-</b> km/s</div>
+            <div>Độ cao: <b id="altKpi">-</b> km</div>
+            <div>Vĩ độ: <b id="latKpi">-</b></div>
+            <div>Kinh độ: <b id="lonKpi">-</b></div>
+          </div>
+          <canvas id="orbitChart" height="100"></canvas>
+          <div class="row">
+            <button id="trackMyArea">Vệ tinh gần vị trí của tôi</button>
+            <button id="favBtn">Lưu yêu thích</button>
+            <button id="exportJson">Xuất JSON</button>
+            <button id="exportCsv">Xuất CSV</button>
+          </div>
+          <div class="muted" id="nearbyResult">Chưa kiểm tra khu vực của bạn.</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="head">3→9) Cảnh báo, phân tích, mô phỏng, học tập, AI</div>
+        <div class="body grid">
+          <details open>
+            <summary>Chi tiết vệ tinh & trạng thái</summary>
+            <div id="details" class="muted" style="margin-top:8px">Chọn vệ tinh từ danh sách.</div>
+          </details>
+          <details open>
+            <summary>ISS Tracker & đếm ngược bay qua đầu</summary>
+            <div id="issPass" class="muted" style="margin-top:8px">Cần bật vị trí để tính lần bay tiếp theo.</div>
+          </details>
+          <details open>
+            <summary>Lịch sự kiện (phóng tên lửa / vệ tinh mới)</summary>
+            <div id="events" class="muted" style="margin-top:8px">Đang tải...</div>
+          </details>
+          <details>
+            <summary>Thống kê theo quốc gia</summary>
+            <canvas id="countryChart" height="130"></canvas>
+          </details>
+          <details>
+            <summary>Mô phỏng lực hấp dẫn / quỹ đạo / va chạm</summary>
+            <canvas id="simCanvas" class="sim" width="600" height="220"></canvas>
+            <div class="row" style="margin-top:8px">
+              <button id="simLaunch">Mô phỏng phóng</button>
+              <button id="simAdjust">Điều chỉnh quỹ đạo</button>
+              <button id="simCollision">Mô phỏng va chạm</button>
+            </div>
+          </details>
+          <details>
+            <summary>Media, giáo dục, quiz, AI chat</summary>
+            <img id="apodImg" alt="NASA APOD" style="width:100%;border-radius:14px;max-height:160px;object-fit:cover">
+            <div id="apodTitle" class="muted" style="margin:6px 0"></div>
+            <div class="row">
+              <input id="quizAns" placeholder="ISS bay quanh Trái Đất ~ bao nhiêu phút/lần?" style="flex:1">
+              <button id="quizCheck">Chấm quiz</button>
+            </div>
+            <div id="quizResult" class="muted"></div>
+            <div class="row" style="margin-top:6px">
+              <input id="aiPrompt" placeholder="Hỏi AI về vũ trụ..." style="flex:1">
+              <button id="askAi">Gửi</button>
+            </div>
+            <div id="aiReply" class="muted" style="white-space:pre-wrap"></div>
+          </details>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+const state = { sats: [], filtered: [], selected: null, satrecMap: new Map(), user: null, history: [] };
+const ui = {
+  satList: document.getElementById('satList'), searchInput: document.getElementById('searchInput'),
+  typeFilter: document.getElementById('typeFilter'), satCount: document.getElementById('satCount'),
+  details: document.getElementById('details'), userState: document.getElementById('userState'),
+  speedKpi: document.getElementById('speedKpi'), altKpi: document.getElementById('altKpi'),
+  latKpi: document.getElementById('latKpi'), lonKpi: document.getElementById('lonKpi'),
+  nearbyResult: document.getElementById('nearbyResult')
+};
+
+const globe = Globe()(document.getElementById('globeViz'))
+  .globeImageUrl('https://unpkg.com/three-globe/example/img/earth-blue-marble.jpg')
+  .bumpImageUrl('https://unpkg.com/three-globe/example/img/earth-topology.png')
+  .backgroundImageUrl('https://unpkg.com/three-globe/example/img/night-sky.png')
+  .pointAltitude(0.008)
+  .pointRadius(0.18)
+  .pointColor(p => p.color || '#8fd3ff')
+  .arcColor(() => ['#48b6ff','#9f7bff'])
+  .arcDashLength(0.6)
+  .arcDashGap(1)
+  .arcDashAnimateTime(3500);
+
+globe.controls().autoRotate = true;
+globe.controls().autoRotateSpeed = 0.35;
+
+let orbitChart, countryChart;
+function purposeFromName(name='') {
+  const n = name.toUpperCase();
+  if (/GPS|GALILEO|GLONASS|BEIDOU|NAV/.test(n)) return 'GPS';
+  if (/WEATHER|METEOR|NOAA|HIMAWARI/.test(n)) return 'Thời tiết';
+  if (/MIL|NROL|COSMOS|YAOGAN/.test(n)) return 'Quân sự';
+  if (/STARLINK|INTELSAT|SES|INMARSAT|TELSTAR|COMM/.test(n)) return 'Viễn thông';
+  return 'Khác';
+}
+function statusFromEpoch(epoch) {
+  const d = Math.abs((Date.now() - new Date(epoch).getTime()) / 86400000);
+  return d < 45 ? 'Đang hoạt động' : 'Ngừng hoạt động';
+}
+function hash(v){ return crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)).then(b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')); }
+function saveLS(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+function loadLS(k,d){ try{return JSON.parse(localStorage.getItem(k)) ?? d;}catch{return d;} }
+
+async function fetchSatellites() {
+  const res = await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=active&FORMAT=json');
+  if (!res.ok) throw new Error('Không tải được CelesTrak');
+  const data = await res.json();
+  state.sats = data.slice(0, 500).map(s => ({ ...s, purpose: purposeFromName(s.OBJECT_NAME), status: statusFromEpoch(s.EPOCH) }));
+  state.satrecMap.clear();
+  state.sats.forEach(s => {
+    try {
+      if (s.TLE_LINE1 && s.TLE_LINE2) state.satrecMap.set(s.NORAD_CAT_ID, satellite.twoline2satrec(s.TLE_LINE1, s.TLE_LINE2));
+    } catch {}
+  });
+  populateTypeFilter(); applyFilter(); buildCountryChart();
+}
+
+function populateTypeFilter() {
+  const types = [...new Set(state.sats.map(s=>s.purpose))];
+  ui.typeFilter.innerHTML = '<option value="all">Tất cả loại</option>' + types.map(t=>`<option>${t}</option>`).join('');
+}
+function applyFilter() {
+  const q = ui.searchInput.value.toLowerCase();
+  const t = ui.typeFilter.value;
+  state.filtered = state.sats.filter(s => s.OBJECT_NAME.toLowerCase().includes(q) && (t==='all' || s.purpose===t));
+  ui.satCount.textContent = `${state.filtered.length} vệ tinh`;
+  ui.satList.innerHTML = state.filtered.slice(0,120).map(s=>`<div class="sat-item" data-id="${s.NORAD_CAT_ID}"><b>${s.OBJECT_NAME}</b><div class="muted">${s.COUNTRY_CODE||'N/A'} · ${s.purpose} · <span class="pill ${s.status.includes('Đang')?'ok':'bad'}">${s.status}</span></div></div>`).join('');
+  ui.satList.querySelectorAll('.sat-item').forEach(it => it.onclick = () => selectSat(+it.dataset.id));
+}
+
+function propagateSat(satObj, date=new Date()) {
+  const satrec = state.satrecMap.get(satObj.NORAD_CAT_ID);
+  if (!satrec) return null;
+  const gmst = satellite.gstime(date);
+  const p = satellite.propagate(satrec, date);
+  if (!p.position || !p.velocity) return null;
+  const gd = satellite.eciToGeodetic(p.position, gmst);
+  const v = Math.sqrt(p.velocity.x**2+p.velocity.y**2+p.velocity.z**2);
+  return {
+    lat: satellite.degreesLat(gd.latitude),
+    lng: satellite.degreesLong(gd.longitude),
+    alt: gd.height,
+    speed: v
+  };
+}
+
+function selectSat(id) {
+  state.selected = state.sats.find(s=>+s.NORAD_CAT_ID===+id);
+  if (!state.selected) return;
+  const now = propagateSat(state.selected);
+  if (now) {
+    ui.speedKpi.textContent = now.speed.toFixed(3);
+    ui.altKpi.textContent = now.alt.toFixed(1);
+    ui.latKpi.textContent = now.lat.toFixed(2);
+    ui.lonKpi.textContent = now.lng.toFixed(2);
+  }
+  ui.details.innerHTML = `<b>${state.selected.OBJECT_NAME}</b><br>
+    Quốc gia: ${state.selected.COUNTRY_CODE || 'N/A'}<br>
+    Mục đích: ${state.selected.purpose}<br>
+    Trạng thái: <span class="pill ${state.selected.status.includes('Đang')?'ok':'bad'}">${state.selected.status}</span><br>
+    NORAD: ${state.selected.NORAD_CAT_ID}`;
+  buildOrbitForSelected();
+  addHistory(state.selected.NORAD_CAT_ID);
+}
+
+function buildOrbitForSelected() {
+  if (!state.selected) return;
+  const base = new Date();
+  const pts=[], alt=[];
+  for(let i=0;i<=90;i+=3){
+    const p = propagateSat(state.selected, new Date(base.getTime()+i*60000));
+    if (p) { pts.push({ startLat:p.lat, startLng:p.lng, endLat:p.lat+0.1, endLng:p.lng+0.1 }); alt.push(p.alt); }
+  }
+  globe.arcsData(pts);
+  if (!orbitChart) orbitChart = new Chart(document.getElementById('orbitChart'), { type:'line', data:{labels:[],datasets:[{label:'Độ cao (km)',data:[],borderColor:'#48b6ff'}]}, options:{plugins:{legend:{display:false}}} });
+  orbitChart.data.labels = alt.map((_,i)=>`${i*3}m`); orbitChart.data.datasets[0].data = alt; orbitChart.update();
+}
+
+function updateRealtimePositions() {
+  const sample = state.filtered.slice(0, 80);
+  const now = new Date();
+  const pts = sample.map(s=> {
+    const p = propagateSat(s, now);
+    return p ? { lat:p.lat, lng:p.lng, color: s===state.selected ? '#ffcc66' : '#8fd3ff' } : null;
+  }).filter(Boolean);
+  globe.pointsData(pts);
+  if (state.selected) selectSat(state.selected.NORAD_CAT_ID);
+}
+
+function buildCountryChart() {
+  const by = {};
+  state.sats.forEach(s => by[s.COUNTRY_CODE||'UNK'] = (by[s.COUNTRY_CODE||'UNK']||0)+1);
+  const top = Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  if (!countryChart) countryChart = new Chart(document.getElementById('countryChart'), { type:'bar', data:{labels:[],datasets:[{data:[],backgroundColor:'#9f7bff'}]}, options:{plugins:{legend:{display:false}}} });
+  countryChart.data.labels = top.map(x=>x[0]);
+  countryChart.data.datasets[0].data = top.map(x=>x[1]);
+  countryChart.update();
+}
+
+async function issPasses() {
+  const box = document.getElementById('issPass');
+  if (!navigator.geolocation) { box.textContent='Trình duyệt không hỗ trợ vị trí.'; return; }
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const {latitude, longitude} = pos.coords;
+    try {
+      const r = await fetch(`https://api.wheretheiss.at/v1/satellites/25544/passes?lat=${latitude}&lon=${longitude}&alt=0&n=3`);
+      const data = await r.json();
+      if (!Array.isArray(data) || !data.length) throw new Error('Không có dữ liệu pass');
+      const next = new Date(data[0].risetime * 1000);
+      box.innerHTML = `Lần bay ISS tiếp theo: <b>${next.toLocaleString()}</b><br>` + data.map((p,i)=>`#${i+1}: ${new Date(p.risetime*1000).toLocaleString()} (thời lượng ~${Math.round(p.duration/60)} phút)`).join('<br>');
+      startCountdown(next, box);
+    } catch (e) { box.textContent = 'Không lấy được dữ liệu ISS pass: ' + e.message; }
+  }, err => box.textContent = 'Bạn chưa cấp quyền vị trí: ' + err.message);
+}
+function startCountdown(date, box) {
+  const id = setInterval(()=>{
+    const d = date - new Date();
+    if (d<=0){ clearInterval(id); return; }
+    const h=Math.floor(d/3600000), m=Math.floor((d%3600000)/60000), s=Math.floor((d%60000)/1000);
+    box.dataset.c = `Đếm ngược: ${h}h ${m}m ${s}s`;
+    box.innerHTML = box.innerHTML.split('<hr>')[0] + `<hr><b>${box.dataset.c}</b>`;
+  },1000);
+}
+
+async function loadEvents() {
+  const el = document.getElementById('events');
+  try {
+    const r = await fetch('https://ll.thespacedevs.com/2.2.0/launch/upcoming/?limit=5');
+    const d = await r.json();
+    el.innerHTML = '<table><tr><th>Sự kiện</th><th>Thời gian</th></tr>' + d.results.map(x=>`<tr><td>${x.name}</td><td>${new Date(x.net).toLocaleString()}</td></tr>`).join('') + '</table>';
+  } catch { el.textContent = 'Không tải được lịch phóng từ SpaceDevs.'; }
+}
+
+async function loadApod() {
+  try {
+    const r = await fetch('https://api.nasa.gov/planetary/apod?api_key=DEMO_KEY');
+    const d = await r.json();
+    if (d.url) document.getElementById('apodImg').src = d.url;
+    document.getElementById('apodTitle').textContent = d.title || 'NASA APOD';
+  } catch { document.getElementById('apodTitle').textContent = 'Không tải được APOD.'; }
+}
+
+function exportFile(type) {
+  const data = state.filtered.slice(0,300);
+  let content = '', name='satellites';
+  if (type==='json') { content = JSON.stringify(data,null,2); name += '.json'; }
+  else {
+    const headers = ['OBJECT_NAME','COUNTRY_CODE','purpose','status','NORAD_CAT_ID'];
+    content = headers.join(',')+'\n'+data.map(s=>headers.map(h=>`"${(s[h]??'').toString().replaceAll('"','""')}"`).join(',')).join('\n');
+    name += '.csv';
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content],{type:'text/plain'}));
+  a.download = name; a.click();
+}
+
+function addHistory(id){ state.history.unshift({id, at: new Date().toISOString()}); state.history = state.history.slice(0,50); saveLS('history', state.history); }
+function favoriteSelected() {
+  if (!state.user || !state.selected) return alert('Bạn cần đăng nhập và chọn vệ tinh');
+  const key = `fav_${state.user.username}`;
+  const cur = loadLS(key, []);
+  if (!cur.includes(state.selected.NORAD_CAT_ID)) cur.push(state.selected.NORAD_CAT_ID);
+  saveLS(key,cur); alert('Đã lưu yêu thích');
+}
+
+async function register() {
+  const username = prompt('Tên đăng nhập'); if (!username) return;
+  const password = prompt('Mật khẩu'); if (!password) return;
+  const users = loadLS('users',[]);
+  if (users.some(u=>u.username===username)) return alert('Tồn tại tài khoản');
+  users.push({username, pass: await hash(password), role: users.length? 'user':'admin'});
+  saveLS('users', users); alert('Đăng ký thành công');
+}
+async function login() {
+  const username = prompt('Tên đăng nhập'); const password = prompt('Mật khẩu');
+  const users = loadLS('users',[]);
+  const u = users.find(x=>x.username===username && x.pass===await hash(password||''));
+  if (!u) return alert('Sai tài khoản/mật khẩu');
+  state.user = {username:u.username, role:u.role}; saveLS('session', state.user); refreshUserState();
+}
+function logout() { state.user=null; saveLS('session',null); refreshUserState(); }
+function refreshUserState(){ ui.userState.textContent = state.user ? `${state.user.username} (${state.user.role})` : 'Khách'; }
+
+function simInit() {
+  const c = document.getElementById('simCanvas'); const ctx = c.getContext('2d');
+  const earth = {x:110,y:110,r:28}; const sat = {x:260,y:80,vx:0,vy:1.55,r:4,color:'#7de3ff'};
+  let running = true;
+  function tick(){
+    if(!running) return;
+    ctx.fillStyle='#020815'; ctx.fillRect(0,0,c.width,c.height);
+    const dx=earth.x-sat.x, dy=earth.y-sat.y, dist=Math.hypot(dx,dy);
+    const g=1200/(dist*dist); sat.vx += g*dx/dist*0.04; sat.vy += g*dy/dist*0.04;
+    sat.x += sat.vx; sat.y += sat.vy;
+    ctx.beginPath(); ctx.arc(earth.x,earth.y,earth.r,0,Math.PI*2); ctx.fillStyle='#2f64ff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(sat.x,sat.y,sat.r,0,Math.PI*2); ctx.fillStyle=sat.color; ctx.fill();
+    if (Math.hypot(sat.x-earth.x,sat.y-earth.y)<earth.r+sat.r) { sat.color='#ff8f8f'; running=false; }
+    requestAnimationFrame(tick);
+  } tick();
+  document.getElementById('simLaunch').onclick = () => { sat.x=260; sat.y=80; sat.vx=0; sat.vy=1.6; sat.color='#7de3ff'; running=true; tick(); };
+  document.getElementById('simAdjust').onclick = () => { sat.vy += 0.15; sat.vx -= 0.04; };
+  document.getElementById('simCollision').onclick = () => { sat.vx=-1.8; sat.vy=0.2; sat.color='#ffd36b'; running=true; tick(); };
+}
+
+async function nearbySat() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(pos => {
+    const {latitude, longitude} = pos.coords;
+    const now = new Date();
+    let best=null;
+    state.sats.slice(0,120).forEach(s=>{
+      const p=propagateSat(s,now); if(!p) return;
+      const d=Math.hypot(p.lat-latitude, p.lng-longitude);
+      if(!best || d<best.d) best={s,p,d};
+    });
+    if (best) ui.nearbyResult.innerHTML = `Gợi ý vệ tinh gần bạn: <b>${best.s.OBJECT_NAME}</b> (cách xấp xỉ ${best.d.toFixed(2)}°).`;
+  });
+}
+
+async function askAI() {
+  const q = document.getElementById('aiPrompt').value.trim();
+  if (!q) return;
+  const out = document.getElementById('aiReply');
+  out.textContent = 'Đang trả lời...';
+  try {
+    const r = await fetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(q + ' space astronomy')}&format=json&no_html=1`);
+    const d = await r.json();
+    out.textContent = d.AbstractText || d.Heading || 'AI chưa có câu trả lời rõ ràng, hãy thử câu hỏi cụ thể hơn.';
+  } catch { out.textContent = 'Không kết nối được dịch vụ AI.'; }
+}
+
+function quizCheck() {
+  const a = document.getElementById('quizAns').value.trim();
+  const ok = /9[0-9]|1[0-1][0-9]/.test(a);
+  document.getElementById('quizResult').textContent = ok ? '✅ Đúng! ISS quay quanh Trái Đất khoảng 90 phút/vòng.' : '❌ Gợi ý: khoảng 90 phút.';
+}
+
+document.getElementById('refreshBtn').onclick = fetchSatellites;
+ui.searchInput.oninput = applyFilter; ui.typeFilter.onchange = applyFilter;
+document.getElementById('trackMyArea').onclick = nearbySat;
+document.getElementById('exportJson').onclick = () => exportFile('json');
+document.getElementById('exportCsv').onclick = () => exportFile('csv');
+document.getElementById('favBtn').onclick = favoriteSelected;
+document.getElementById('btnRegister').onclick = register;
+document.getElementById('btnLogin').onclick = login;
+document.getElementById('btnLogout').onclick = logout;
+document.getElementById('quizCheck').onclick = quizCheck;
+document.getElementById('askAi').onclick = askAI;
+
+(async function init(){
+  state.user = loadLS('session', null); refreshUserState();
+  state.history = loadLS('history', []);
+  await Promise.allSettled([fetchSatellites(), issPasses(), loadEvents(), loadApod()]);
+  setInterval(updateRealtimePositions, 2500);
+  simInit();
+})();
+</script>
+</body>
+</html>
